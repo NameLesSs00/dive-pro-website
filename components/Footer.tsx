@@ -60,7 +60,7 @@ export default function Footer() {
               className="object-contain opacity-60 absolute -top-8 hidden md:block"
             />
             <div className="h-[56px] hidden md:block" aria-hidden="true" />
-            <h3 className="font-semibold text-lg mb-4">contact Us</h3>
+            <h3 className="font-semibold text-lg mb-4">Contact Us</h3>
             <ul className="space-y-3 text-sm text-blue-100">
               <li className="flex items-center gap-3">
                 <FiPhone className="text-lg flex-shrink-0" />

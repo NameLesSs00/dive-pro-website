@@ -17,9 +17,9 @@ import { useCreateProduct, useDeleteProduct, useProducts, useUpdateProduct } fro
 import { useSizes } from '@/features/sizes/sizeQueries';
 import { useSubCategories } from '@/features/subCategories/subCategoryQueries';
 import { selectAccessToken } from '@/features/auth/authSelectors';
-import { CreateProductRequest, Product, ProductColor, ProductType } from '@/lib/models/product';
+import { CreateProductRequest, Product, ProductColor, ProductType, WETSUIT_TYPES } from '@/lib/models/product';
 import { getApiAssetUrl } from '@/lib/config/api';
-import { getProductImage } from '@/lib/utils/productDisplay';
+import { getProductImage, isWetSuitProduct } from '@/lib/utils/productDisplay';
 import { useAppSelector } from '@/store/hooks';
 
 const pageSize = 10;
@@ -63,7 +63,7 @@ const initialForm: ProductForm = {
   categoryId: '',
   subCategoryId: '',
   materialId: '',
-  type: 'Shorty',
+  type: 'None',
   isFeatured: false,
   sizes: [],
   highlights: [''],
@@ -170,13 +170,15 @@ function isExistingColorChanged(color: ProductColorForm, originalColor?: Product
 }
 
 function toForm(product: Product): ProductForm {
+  const isWetsuit = isWetSuitProduct(product.categoryName, product.subCategoryName);
+
   return {
     name: product.name,
     description: product.description,
     categoryId: String(product.categoryId),
     subCategoryId: String(product.subCategoryId),
     materialId: String(product.materialId),
-    type: product.type,
+    type: isWetsuit ? (product.type === 'Shorty' || product.type === 'Full' ? product.type : 'Shorty') : 'None',
     isFeatured: product.isFeatured,
     sizes: product.sizes.map((size) => String(size.sizeId)),
     highlights: uniqueTrimmedValues(product.highlights).length ? uniqueTrimmedValues(product.highlights) : [''],
@@ -194,14 +196,14 @@ function toForm(product: Product): ProductForm {
   };
 }
 
-function buildPayload(form: ProductForm): CreateProductRequest {
+function buildPayload(form: ProductForm, canSelectWetsuitType: boolean): CreateProductRequest {
   return {
     name: form.name.trim(),
     description: form.description.trim(),
     categoryId: Number(form.categoryId),
     subCategoryId: Number(form.subCategoryId),
     materialId: Number(form.materialId),
-    type: form.type,
+    type: canSelectWetsuitType ? (form.type === 'None' ? 'Shorty' : form.type) : 'None',
     isFeatured: form.isFeatured,
     sizes: form.sizes.map(Number).filter(Boolean),
     highlights: uniqueTrimmedValues(form.highlights),
@@ -214,6 +216,8 @@ export default function AdminProductsPage() {
   const [pageNumber, setPageNumber] = useState(1);
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
+  const [filterCategoryId, setFilterCategoryId] = useState('');
+  const [filterSubCategoryId, setFilterSubCategoryId] = useState('');
   const [form, setForm] = useState<ProductForm>(initialForm);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -223,7 +227,13 @@ export default function AdminProductsPage() {
   const [areColorsTouched, setAreColorsTouched] = useState(false);
   const selectedProductId = selectedProduct?.id ?? null;
 
-  const productsQuery = useProducts(token, { pageNumber, pageSize, search });
+  const productsQuery = useProducts(token, {
+    pageNumber,
+    pageSize,
+    search,
+    categoryId: filterCategoryId ? Number(filterCategoryId) : null,
+    subCategoryId: filterSubCategoryId ? Number(filterSubCategoryId) : null,
+  });
   const categoriesQuery = useCategories(token, { pageNumber: 1, pageSize: 100, search: '' });
   const subCategoriesQuery = useSubCategories(token, { pageNumber: 1, pageSize: 200, search: '' });
   const materialsQuery = useMaterials(token, { pageNumber: 1, pageSize: 100, search: '' });
@@ -261,6 +271,21 @@ export default function AdminProductsPage() {
     const categoryId = Number(form.categoryId);
     return subCategories.filter((subCategory) => subCategory.categoryId === categoryId);
   }, [form.categoryId, subCategories]);
+  const selectedFormCategory = useMemo(
+    () => categories.find((category) => String(category.id) === form.categoryId) ?? null,
+    [categories, form.categoryId],
+  );
+  const selectedFormSubCategory = useMemo(
+    () => subCategories.find((subCategory) => String(subCategory.id) === form.subCategoryId) ?? null,
+    [form.subCategoryId, subCategories],
+  );
+  const canSelectWetsuitType = isWetSuitProduct(selectedFormCategory?.name, selectedFormSubCategory?.name);
+  const filterSubCategories = useMemo(() => {
+    if (!filterCategoryId) return subCategories;
+    const categoryId = Number(filterCategoryId);
+    return subCategories.filter((subCategory) => subCategory.categoryId === categoryId);
+  }, [filterCategoryId, subCategories]);
+  const hasActiveFilters = Boolean(search || filterCategoryId || filterSubCategoryId);
   const displayedColors = useMemo(() => {
     if (selectedProduct && !areColorsTouched && productColorsQuery.data) {
       return toColorForms(productColorsQuery.data);
@@ -270,14 +295,17 @@ export default function AdminProductsPage() {
   }, [areColorsTouched, form.colors, productColorsQuery.data, selectedProduct]);
 
   const openCreateModal = () => {
-    const firstCategoryId = categories[0]?.id ? String(categories[0].id) : '';
-    const firstSubCategory = subCategories.find((subCategory) => subCategory.categoryId === Number(firstCategoryId));
+    const firstCategory = categories[0] ?? null;
+    const firstCategoryId = firstCategory?.id ? String(firstCategory.id) : '';
+    const firstSubCategory = subCategories.find((subCategory) => subCategory.categoryId === Number(firstCategoryId)) ?? null;
+    const initialIsWetsuit = isWetSuitProduct(firstCategory?.name, firstSubCategory?.name);
     setSelectedProduct(null);
     setForm({
       ...initialForm,
       categoryId: firstCategoryId,
       subCategoryId: firstSubCategory?.id ? String(firstSubCategory.id) : '',
       materialId: materials[0]?.id ? String(materials[0].id) : '',
+      type: initialIsWetsuit ? 'Shorty' : 'None',
       colors: [createEmptyColorForm()],
     });
     createMutation.reset();
@@ -380,11 +408,25 @@ export default function AdminProductsPage() {
   };
 
   const handleCategoryChange = (categoryId: string) => {
-    const nextSubCategory = subCategories.find((subCategory) => subCategory.categoryId === Number(categoryId));
+    const nextCategory = categories.find((category) => String(category.id) === categoryId) ?? null;
+    const nextSubCategory = subCategories.find((subCategory) => subCategory.categoryId === Number(categoryId)) ?? null;
+    const nextIsWetsuit = isWetSuitProduct(nextCategory?.name, nextSubCategory?.name);
     setForm((current) => ({
       ...current,
       categoryId,
       subCategoryId: nextSubCategory?.id ? String(nextSubCategory.id) : '',
+      type: nextIsWetsuit ? (current.type === 'None' ? 'Shorty' : current.type) : 'None',
+    }));
+  };
+
+  const handleSubCategoryChange = (subCategoryId: string) => {
+    const nextCategory = categories.find((category) => String(category.id) === form.categoryId) ?? null;
+    const nextSubCategory = subCategories.find((subCategory) => String(subCategory.id) === subCategoryId) ?? null;
+    const nextIsWetsuit = isWetSuitProduct(nextCategory?.name, nextSubCategory?.name);
+    setForm((current) => ({
+      ...current,
+      subCategoryId,
+      type: nextIsWetsuit ? (current.type === 'None' ? 'Shorty' : current.type) : 'None',
     }));
   };
 
@@ -498,7 +540,7 @@ export default function AdminProductsPage() {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setColorError(null);
-    const payload = buildPayload(form);
+    const payload = buildPayload(form, canSelectWetsuitType);
     const colorsForSubmit = areColorsTouched ? form.colors : displayedColors;
     if (!payload.categoryId || !payload.subCategoryId || !payload.materialId) return;
 
@@ -552,6 +594,31 @@ export default function AdminProductsPage() {
     setSearch(searchInput.trim());
   };
 
+  const handleFilterCategoryChange = (value: string) => {
+    setFilterCategoryId(value);
+    setFilterSubCategoryId('');
+    setPageNumber(1);
+  };
+
+  const handleFilterSubCategoryChange = (value: string) => {
+    setFilterSubCategoryId(value);
+    if (value && !filterCategoryId) {
+      const matched = subCategories.find((subCategory) => String(subCategory.id) === value);
+      if (matched) {
+        setFilterCategoryId(String(matched.categoryId));
+      }
+    }
+    setPageNumber(1);
+  };
+
+  const clearListFilters = () => {
+    setSearchInput('');
+    setSearch('');
+    setFilterCategoryId('');
+    setFilterSubCategoryId('');
+    setPageNumber(1);
+  };
+
   return (
     <div className="space-y-6">
       <div className="rounded-lg border border-[#D9E4F5] bg-white p-6 shadow-[0_18px_50px_rgba(0,17,58,0.08)] md:p-8">
@@ -575,22 +642,68 @@ export default function AdminProductsPage() {
       </div>
 
       <section className="rounded-lg border border-[#D9E4F5] bg-white p-4 shadow-[0_12px_34px_rgba(0,17,58,0.05)] md:p-6">
-        <div className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <form className="flex w-full max-w-md gap-2" onSubmit={handleSearchSubmit}>
-            <label className="relative block flex-1">
-              <FiSearch className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#0037AD]" />
-              <input
-                value={searchInput}
-                onChange={(event) => setSearchInput(event.target.value)}
-                className="h-11 w-full rounded-lg border border-[#D9E4F5] bg-[#F7FAFF] pl-11 pr-4 text-[#00113A] outline-none focus:border-[#0037AD] focus:bg-white"
-                placeholder="Search products"
-              />
-            </label>
-            <button type="submit" className="h-11 rounded-lg border border-[#D9E4F5] px-5 font-bold text-[#0037AD] hover:bg-[#EAF1FF]">
-              Search
-            </button>
-          </form>
-          <p className="text-sm font-semibold text-[#5E6675]">{totalCount} products</p>
+        <div className="mb-5 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+          <div className="flex flex-1 flex-col gap-3 lg:flex-row lg:items-center">
+            <form className="flex w-full gap-2 lg:max-w-sm" onSubmit={handleSearchSubmit}>
+              <label className="relative block flex-1">
+                <FiSearch className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#0037AD]" />
+                <input
+                  value={searchInput}
+                  onChange={(event) => setSearchInput(event.target.value)}
+                  className="h-11 w-full rounded-lg border border-[#D9E4F5] bg-[#F7FAFF] pl-11 pr-4 text-[#00113A] outline-none focus:border-[#0037AD] focus:bg-white"
+                  placeholder="Search products"
+                />
+              </label>
+              <button type="submit" className="h-11 rounded-lg border border-[#D9E4F5] px-5 font-bold text-[#0037AD] hover:bg-[#EAF1FF]">
+                Search
+              </button>
+            </form>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:flex lg:items-center">
+              <select
+                value={filterCategoryId}
+                onChange={(event) => handleFilterCategoryChange(event.target.value)}
+                aria-label="Filter by category"
+                className="h-11 min-w-[180px] rounded-lg border border-[#D9E4F5] bg-[#F7FAFF] px-3 text-sm font-semibold text-[#00113A] outline-none focus:border-[#0037AD] focus:bg-white"
+              >
+                <option value="">All categories</option>
+                {categories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={filterSubCategoryId}
+                onChange={(event) => handleFilterSubCategoryChange(event.target.value)}
+                aria-label="Filter by subcategory"
+                disabled={filterSubCategories.length === 0}
+                className="h-11 min-w-[190px] rounded-lg border border-[#D9E4F5] bg-[#F7FAFF] px-3 text-sm font-semibold text-[#00113A] outline-none focus:border-[#0037AD] focus:bg-white disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <option value="">
+                  {filterCategoryId && filterSubCategories.length === 0 ? 'No subcategories' : 'All subcategories'}
+                </option>
+                {filterSubCategories.map((subCategory) => (
+                  <option key={subCategory.id} value={subCategory.id}>
+                    {subCategory.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={clearListFilters}
+                className="inline-flex h-11 w-fit items-center gap-1.5 rounded-lg border border-[#D9E4F5] px-4 text-sm font-bold text-[#0037AD] transition-colors hover:bg-[#EAF1FF]"
+              >
+                <FiX className="h-4 w-4" />
+                Reset
+              </button>
+            )}
+          </div>
+          <p className="text-sm font-semibold text-[#5E6675] whitespace-nowrap">{totalCount} products</p>
         </div>
 
         {statusMessage && (
@@ -645,7 +758,13 @@ export default function AdminProductsPage() {
                         <p className="text-sm text-[#5E6675]">{product.subCategoryName}</p>
                       </td>
                       <td className="border-y border-[#E5ECF8] bg-white px-4 py-3 font-bold text-[#00113A] group-hover:bg-[#FBFCFF]">{product.materialName}</td>
-                      <td className="border-y border-[#E5ECF8] bg-white px-4 py-3 font-bold text-[#0037AD] group-hover:bg-[#FBFCFF]">{product.type}</td>
+                      <td className="border-y border-[#E5ECF8] bg-white px-4 py-3 font-bold group-hover:bg-[#FBFCFF]">
+                        {product.type && product.type !== 'None' ? (
+                          <span className="text-[#0037AD]">{product.type}</span>
+                        ) : (
+                          <span className="text-[#9EA3A9]">—</span>
+                        )}
+                      </td>
                       <td className="border-y border-[#E5ECF8] bg-white px-4 py-3 text-sm text-[#5E6675] group-hover:bg-[#FBFCFF]">
                         {product.sizes.map((size) => size.name).join(', ') || 'No sizes'}
                       </td>
@@ -737,7 +856,7 @@ export default function AdminProductsPage() {
                 <textarea value={form.description} onChange={(event) => updateForm('description', event.target.value)} required rows={4} className="w-full rounded-lg border border-[#D9E4F5] bg-[#F7FAFF] px-4 py-3 text-[#00113A] outline-none focus:border-[#0037AD]" />
               </label>
 
-              <div className="grid gap-4 md:grid-cols-3">
+              <div className={`grid gap-4 ${canSelectWetsuitType ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
                 <label className="block">
                   <span className="mb-2 block text-sm font-bold text-[#00113A]">Category</span>
                   <select value={form.categoryId} onChange={(event) => handleCategoryChange(event.target.value)} required className="h-12 w-full rounded-lg border border-[#D9E4F5] bg-[#F7FAFF] px-4 text-[#00113A] outline-none focus:border-[#0037AD]">
@@ -747,18 +866,21 @@ export default function AdminProductsPage() {
                 </label>
                 <label className="block">
                   <span className="mb-2 block text-sm font-bold text-[#00113A]">Subcategory</span>
-                  <select value={form.subCategoryId} onChange={(event) => updateForm('subCategoryId', event.target.value)} required className="h-12 w-full rounded-lg border border-[#D9E4F5] bg-[#F7FAFF] px-4 text-[#00113A] outline-none focus:border-[#0037AD]">
+                  <select value={form.subCategoryId} onChange={(event) => handleSubCategoryChange(event.target.value)} required className="h-12 w-full rounded-lg border border-[#D9E4F5] bg-[#F7FAFF] px-4 text-[#00113A] outline-none focus:border-[#0037AD]">
                     <option value="">Select subcategory</option>
                     {filteredSubCategories.map((subCategory) => <option key={subCategory.id} value={subCategory.id}>{subCategory.name}</option>)}
                   </select>
                 </label>
-                <label className="block">
-                  <span className="mb-2 block text-sm font-bold text-[#00113A]">Type</span>
-                  <select value={form.type} onChange={(event) => updateForm('type', event.target.value as Product['type'])} className="h-12 w-full rounded-lg border border-[#D9E4F5] bg-[#F7FAFF] px-4 text-[#00113A] outline-none focus:border-[#0037AD]">
-                    <option value="Shorty">Shorty</option>
-                    <option value="Full">Full</option>
-                  </select>
-                </label>
+                {canSelectWetsuitType && (
+                  <label className="block">
+                    <span className="mb-2 block text-sm font-bold text-[#00113A]">Type</span>
+                    <select value={form.type === 'None' ? 'Shorty' : form.type} onChange={(event) => updateForm('type', event.target.value as Product['type'])} className="h-12 w-full rounded-lg border border-[#D9E4F5] bg-[#F7FAFF] px-4 text-[#00113A] outline-none focus:border-[#0037AD]">
+                      {WETSUIT_TYPES.map((type) => (
+                        <option key={type} value={type}>{type}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
               </div>
 
               <div className="rounded-lg border border-[#E5ECF8] bg-[#F7FAFF] p-4">

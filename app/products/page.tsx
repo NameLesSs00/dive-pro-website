@@ -3,20 +3,20 @@
 import { FormEvent, Suspense, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
-import { FiChevronLeft, FiChevronRight, FiFilter, FiSearch } from "react-icons/fi";
+import { FiChevronLeft, FiChevronRight, FiFilter, FiSearch, FiX } from "react-icons/fi";
 import ApiErrorMessage from "@/components/api/ApiErrorMessage";
 import ProductCard from "@/components/ProductCard";
 import { usePublicCategories } from "@/features/categories/categoryQueries";
 import { usePublicProducts } from "@/features/products/productQueries";
 import { usePublicSubCategories } from "@/features/subCategories/subCategoryQueries";
 import { Category } from "@/lib/models/category";
-import type { ProductType } from "@/lib/models/product";
+import { WETSUIT_TYPES, type ProductType } from "@/lib/models/product";
 import { SubCategory } from "@/lib/models/subCategory";
+import { isDiveWearName, isWetSuitName } from "@/lib/utils/productDisplay";
 
 const productPageSize = 9;
-const wetSuitTypeOptions: ProductType[] = ["Shorty", "Full"];
 
 function getSortableOrder(order: number | string | null | undefined) {
   const numericOrder = Number(order);
@@ -44,8 +44,7 @@ function getSubCategoriesForCategory(subCategories: SubCategory[], categoryId: n
 }
 
 function isWetSuitsCategoryName(name: string) {
-  const normalizedName = name.replace(/[\s-]+/g, "").toLowerCase();
-  return normalizedName === "wetsuit" || normalizedName === "wetsuits";
+  return isWetSuitName(name);
 }
 
 function ListSkeleton() {
@@ -70,7 +69,7 @@ function WetSuitTypeFilter({ selectedType, onTypeChange, titleClassName, labelCl
     <>
       <h3 className={titleClassName}>Wet Suit Type</h3>
       <div className="space-y-3">
-        {wetSuitTypeOptions.map((type) => {
+        {WETSUIT_TYPES.map((type) => {
           const isActive = selectedType === type;
 
           return (
@@ -106,19 +105,29 @@ function ProductsPageFallback() {
 }
 
 function ProductsPageContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const queryCategoryId = toNumberParam(searchParams.get("categoryId"));
   const querySubCategoryId = toNumberParam(searchParams.get("subCategoryId"));
+  const querySearch = (searchParams.get("search") ?? "").trim();
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(queryCategoryId);
   const [selectedSubCategoryIds, setSelectedSubCategoryIds] = useState<number[]>(
     querySubCategoryId ? [querySubCategoryId] : []
   );
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
+  const [prevQuerySearch, setPrevQuerySearch] = useState(querySearch);
+  const [searchInput, setSearchInput] = useState(querySearch);
+  const [search, setSearch] = useState(querySearch);
   const [sortBy, setSortBy] = useState("newest");
   const [selectedProductType, setSelectedProductType] = useState<ProductType | null>(null);
   const [pageNumber, setPageNumber] = useState(1);
   const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
+
+  if (prevQuerySearch !== querySearch) {
+    setPrevQuerySearch(querySearch);
+    setSearchInput(querySearch);
+    setSearch(querySearch);
+    setPageNumber(1);
+  }
 
   const categoriesQuery = usePublicCategories({ pageNumber: 1, pageSize: 100, search: "" });
   const subCategoriesQuery = usePublicSubCategories({ pageNumber: 1, pageSize: 200, search: "" });
@@ -135,11 +144,15 @@ function ProductsPageContent() {
   const selectedSubCategory = selectedSubCategories[0] ?? null;
   const effectiveCategoryId = selectedCategoryId ?? selectedSubCategory?.categoryId ?? null;
   const selectedCategory = categories.find((category) => category.id === effectiveCategoryId) ?? null;
-  const isWetSuitsCategorySelected = Boolean(
-    (selectedCategory && isWetSuitsCategoryName(selectedCategory.name)) ||
-      selectedSubCategories.some((subCategory) => isWetSuitsCategoryName(subCategory.name))
+  const isDiveWearCategorySelected = Boolean(
+    selectedCategory && (isDiveWearName(selectedCategory.name) || isWetSuitsCategoryName(selectedCategory.name))
   );
-  const canUseWetSuitTypeFilter = isWetSuitsCategorySelected;
+  const hasWetSuitSubCategorySelected = selectedSubCategories.some((subCategory) =>
+    isWetSuitsCategoryName(subCategory.name)
+  );
+  const canUseWetSuitTypeFilter = Boolean(
+    hasWetSuitSubCategorySelected || (isDiveWearCategorySelected && selectedSubCategories.length === 0)
+  );
   const effectiveProductType = canUseWetSuitTypeFilter ? selectedProductType : null;
   const activeSubCategories = getSubCategoriesForCategory(subCategories, effectiveCategoryId);
   const currentBaseFilterLabel = selectedSubCategories.length
@@ -147,17 +160,29 @@ function ProductsPageContent() {
     : selectedCategory?.name || "All products";
   const currentFilterLabel = effectiveProductType ? `${currentBaseFilterLabel} / ${effectiveProductType}` : currentBaseFilterLabel;
   const shouldFilterMultipleSubCategories = selectedSubCategoryIds.length > 1;
+  const hasMixedSuitAndOtherSubCategories = Boolean(
+    shouldFilterMultipleSubCategories &&
+      effectiveProductType &&
+      hasWetSuitSubCategorySelected &&
+      selectedSubCategories.some((subCategory) => !isWetSuitsCategoryName(subCategory.name))
+  );
   const productsQuery = usePublicProducts({
     pageNumber: shouldFilterMultipleSubCategories ? 1 : pageNumber,
     pageSize: shouldFilterMultipleSubCategories ? 500 : productPageSize,
     categoryId: selectedCategoryId,
     subCategoryId: selectedSubCategoryIds.length === 1 ? selectedSubCategoryIds[0] : null,
-    type: effectiveProductType,
+    type: hasMixedSuitAndOtherSubCategories ? null : effectiveProductType,
     search,
   });
   const queriedProducts = productsQuery.data?.products ?? [];
   const products = shouldFilterMultipleSubCategories
-    ? queriedProducts.filter((product) => selectedSubCategoryIds.includes(product.subCategoryId))
+    ? queriedProducts.filter((product) => {
+        if (!selectedSubCategoryIds.includes(product.subCategoryId)) return false;
+        if (hasMixedSuitAndOtherSubCategories && isWetSuitsCategoryName(product.subCategoryName)) {
+          return product.type === effectiveProductType;
+        }
+        return true;
+      })
     : queriedProducts;
   const pagination = productsQuery.data?.pagination;
   const totalCount = shouldFilterMultipleSubCategories ? products.length : Number(pagination?.totalCount ?? products.length);
@@ -173,7 +198,7 @@ function ProductsPageContent() {
   const handleCategoryClick = (category: Category) => {
     setSelectedCategoryId(category.id);
     setSelectedSubCategoryIds([]);
-    if (!isWetSuitsCategoryName(category.name)) {
+    if (!isDiveWearName(category.name) && !isWetSuitsCategoryName(category.name)) {
       setSelectedProductType(null);
     }
     setPageNumber(1);
@@ -187,14 +212,19 @@ function ProductsPageContent() {
   };
 
   const handleSubCategoryClick = (subCategory: SubCategory) => {
-    setSelectedCategoryId(subCategory.categoryId);
-    setSelectedSubCategoryIds((current) =>
-      current.includes(subCategory.id)
-        ? current.filter((subCategoryId) => subCategoryId !== subCategory.id)
-        : [...current, subCategory.id]
-    );
+    const nextSubCategoryIds = selectedSubCategoryIds.includes(subCategory.id)
+      ? selectedSubCategoryIds.filter((subCategoryId) => subCategoryId !== subCategory.id)
+      : [...selectedSubCategoryIds, subCategory.id];
+    const nextSubCategories = subCategories.filter((item) => nextSubCategoryIds.includes(item.id));
     const parentCategory = categories.find((category) => category.id === subCategory.categoryId);
-    if (!isWetSuitsCategoryName(subCategory.name) && parentCategory && !isWetSuitsCategoryName(parentCategory.name)) {
+    const nextAllowsWetSuitType =
+      nextSubCategories.some((item) => isWetSuitsCategoryName(item.name)) ||
+      (nextSubCategories.length === 0 &&
+        Boolean(parentCategory && (isDiveWearName(parentCategory.name) || isWetSuitsCategoryName(parentCategory.name))));
+
+    setSelectedCategoryId(subCategory.categoryId);
+    setSelectedSubCategoryIds(nextSubCategoryIds);
+    if (!nextAllowsWetSuitType) {
       setSelectedProductType(null);
     }
     setPageNumber(1);
@@ -207,8 +237,29 @@ function ProductsPageContent() {
 
   const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setSearch(searchInput.trim());
+    const trimmedSearch = searchInput.trim();
+    setSearch(trimmedSearch);
     setPageNumber(1);
+
+    const nextParams = new URLSearchParams(searchParams.toString());
+    if (trimmedSearch) {
+      nextParams.set("search", trimmedSearch);
+    } else {
+      nextParams.delete("search");
+    }
+    const nextQuery = nextParams.toString();
+    router.replace(nextQuery ? `/products?${nextQuery}` : "/products", { scroll: false });
+  };
+
+  const clearSearch = () => {
+    setSearchInput("");
+    setSearch("");
+    setPageNumber(1);
+
+    const nextParams = new URLSearchParams(searchParams.toString());
+    nextParams.delete("search");
+    const nextQuery = nextParams.toString();
+    router.replace(nextQuery ? `/products?${nextQuery}` : "/products", { scroll: false });
   };
 
   const clearFilters = () => {
@@ -218,6 +269,7 @@ function ProductsPageContent() {
     setSearchInput("");
     setSearch("");
     setPageNumber(1);
+    router.replace("/products", { scroll: false });
   };
 
   return (
@@ -324,7 +376,7 @@ function ProductsPageContent() {
               </div>
 
               {(subCategoriesQuery.isLoading || activeSubCategories.length > 0) && (
-                <div className="border-t border-[#D9E4F5] pt-7">
+                <div className="border-t border-[#D9E4F5] pb-7 pt-7">
                   <h3 className="mb-4 text-xl font-extrabold text-[#0037AD]">Sub Categories</h3>
 
                   {subCategoriesQuery.isLoading ? (
@@ -352,7 +404,7 @@ function ProductsPageContent() {
               )}
 
               {canUseWetSuitTypeFilter && (
-                <div className="border-t border-[#D9E4F5] pt-7">
+                <div className="border-t border-[#D9E4F5] pb-6 pt-7">
                   <WetSuitTypeFilter
                     selectedType={selectedProductType}
                     onTypeChange={handleProductTypeChange}
@@ -442,7 +494,7 @@ function ProductsPageContent() {
                 </div>
 
                 {(subCategoriesQuery.isLoading || activeSubCategories.length > 0) && (
-                  <div className="border-t border-[#D9E4F5] pt-6">
+                  <div className="border-t border-[#D9E4F5] pb-6 pt-6">
                     <h3 className="mb-4 text-lg font-extrabold text-[#0037AD]">Sub Categories</h3>
                     {subCategoriesQuery.isLoading ? (
                       <ListSkeleton />
@@ -469,7 +521,7 @@ function ProductsPageContent() {
               )}
 
                 {canUseWetSuitTypeFilter && (
-                  <div className="border-t border-[#D9E4F5] pt-6">
+                  <div className="border-t border-[#D9E4F5] pb-4 pt-6">
                     <WetSuitTypeFilter
                       selectedType={selectedProductType}
                       onTypeChange={handleProductTypeChange}
@@ -483,13 +535,29 @@ function ProductsPageContent() {
 
             <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
               <form onSubmit={handleSearchSubmit} className="relative w-full md:max-w-[560px]">
-                <FiSearch className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#0037AD]" />
+                <button
+                  type="submit"
+                  aria-label="Search products"
+                  className="absolute left-4 top-1/2 -translate-y-1/2 text-[#0037AD] transition-opacity hover:opacity-80"
+                >
+                  <FiSearch className="h-4 w-4" />
+                </button>
                 <input
                   value={searchInput}
                   onChange={(event) => setSearchInput(event.target.value)}
-                  className="h-12 w-full rounded-full border border-transparent bg-[#F6F7FA] pl-11 pr-4 text-sm text-[#00113A] outline-none transition-colors placeholder:text-[#A3AAB7] focus:border-[#0037AD] focus:bg-white"
+                  className="h-12 w-full rounded-full border border-transparent bg-[#F6F7FA] pl-11 pr-11 text-sm text-[#00113A] outline-none transition-colors placeholder:text-[#A3AAB7] focus:border-[#0037AD] focus:bg-white focus:ring-2 focus:ring-[#0037AD]/10"
                   placeholder="Search Product..."
                 />
+                {(searchInput || search) && (
+                  <button
+                    type="button"
+                    onClick={clearSearch}
+                    aria-label="Clear search"
+                    className="absolute right-4 top-1/2 -translate-y-1/2 text-[#7A8494] transition-colors hover:text-[#0037AD]"
+                  >
+                    <FiX className="h-4 w-4" />
+                  </button>
+                )}
               </form>
 
               <label className="flex items-center gap-3 text-sm font-semibold text-[#384152]">
@@ -504,11 +572,32 @@ function ProductsPageContent() {
               </label>
             </div>
 
-            <div className="mb-6 flex items-center justify-between gap-4">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h2 className="break-words text-xl font-extrabold text-[#00113A] [overflow-wrap:anywhere] md:text-2xl">{currentFilterLabel}</h2>
-                <p className="mt-1 text-sm font-semibold text-[#5E6675]">{totalCount} products found</p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
+                  <p className="text-sm font-semibold text-[#5E6675]">{totalCount} products found</p>
+                  {search && (
+                    <button
+                      type="button"
+                      onClick={clearSearch}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#EEF3FF] px-3 py-1 text-xs font-bold text-[#0037AD] transition-colors hover:bg-[#DCE7FF]"
+                    >
+                      <span>Search: &ldquo;{search}&rdquo;</span>
+                      <FiX className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
+              {activeFilterCount > 0 && (
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="rounded-full border border-[#D9E4F5] px-4 py-2 text-xs font-bold text-[#0037AD] transition-colors hover:bg-[#EEF3FF]"
+                >
+                  Reset all
+                </button>
+              )}
             </div>
 
             {productsQuery.isLoading && (
@@ -556,7 +645,18 @@ function ProductsPageContent() {
             {!productsQuery.isLoading && !productsQuery.isError && products.length === 0 && (
               <div className="rounded-[24px] border border-[#E5ECF8] bg-[#F7FAFF] px-6 py-16 text-center">
                 <h3 className="text-2xl font-extrabold text-[#00113A]">No products found</h3>
-                <p className="mt-2 text-[#5E6675]">Try another category, sub category, or search term.</p>
+                <p className="mt-2 text-[#5E6675]">
+                  {search ? `No results matched "${search}". Try another keyword or reset your filters.` : "Try another category, sub category, or search term."}
+                </p>
+                {activeFilterCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="mt-6 inline-flex items-center justify-center rounded-full bg-[#0037AD] px-6 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#00267A]"
+                  >
+                    Reset search & filters
+                  </button>
+                )}
               </div>
             )}
           </div>

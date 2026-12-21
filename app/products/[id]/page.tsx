@@ -53,11 +53,11 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
 
   if (productQuery.isLoading) {
     return (
-      <div className="min-h-screen bg-white px-4 py-10">
-        <div className="mx-auto max-w-[1440px] space-y-6">
+      <div className="min-h-screen bg-white px-4 py-10 md:px-8 lg:px-12 xl:px-16">
+        <div className="mx-auto max-w-[1680px] space-y-6">
           <div className="h-8 w-56 animate-pulse rounded bg-[#EAF1FF]" />
-          <div className="grid gap-12 lg:grid-cols-2">
-            <div className="h-[520px] animate-pulse rounded-3xl bg-[#F2F6FF]" />
+          <div className="grid gap-12 lg:grid-cols-[55%_45%]">
+            <div className="h-[560px] animate-pulse rounded-3xl bg-[#F2F6FF]" />
             <div className="space-y-4">
               <div className="h-12 animate-pulse rounded bg-[#EAF1FF]" />
               <div className="h-28 animate-pulse rounded bg-[#F2F6FF]" />
@@ -93,7 +93,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="min-h-screen bg-white pb-24">
-      <div className="mx-auto w-full max-w-[1440px] px-4 pt-8 md:px-8 xl:px-12">
+      <div className="mx-auto w-full max-w-[1680px] px-4 pt-8 md:px-8 lg:px-12 xl:px-16">
         <div className="mb-8 flex items-center gap-2 text-sm font-semibold text-[#00113A]">
           <Link href="/" className="hover:underline">Home</Link>
           <span>&gt;</span>
@@ -102,12 +102,12 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
           <span className="break-words text-[#0037AD] [overflow-wrap:anywhere]">{product.name}</span>
         </div>
 
-        <div className="mb-16 flex flex-col items-start gap-10 lg:flex-row lg:gap-14 xl:gap-16">
-          <div className="w-full lg:sticky lg:top-24 lg:w-[52%]">
+        <div className="mb-16 flex flex-col items-start gap-10 lg:flex-row lg:gap-12 xl:gap-16">
+          <div className="w-full lg:sticky lg:top-24 lg:w-[55%]">
             <ProductGallery key={galleryKey} images={images} />
           </div>
 
-          <div className="w-full lg:w-[48%]">
+          <div className="w-full lg:w-[45%]">
             <div className="mb-6 flex items-start justify-between gap-4">
               <div>
                 <p className="mb-2 text-sm font-bold uppercase tracking-[0.16em] text-[#0037AD]">
@@ -129,7 +129,9 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
             </div>
 
             <div className="mb-6 flex flex-wrap gap-3">
-              <span className="rounded-full bg-[#EAF1FF] px-4 py-2 text-sm font-bold text-[#0037AD]">{product.type}</span>
+              {product.type && product.type !== "None" && (
+                <span className="rounded-full bg-[#EAF1FF] px-4 py-2 text-sm font-bold text-[#0037AD]">{product.type}</span>
+              )}
               <span className="rounded-full bg-[#F7FAFF] px-4 py-2 text-sm font-bold text-[#384152]">{product.materialName}</span>
               {product.isFeatured && (
                 <span className="rounded-full bg-emerald-50 px-4 py-2 text-sm font-bold text-emerald-700">Featured</span>
@@ -154,7 +156,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
                   {colorsQuery.isLoading && <span className="text-xs font-bold text-[#0037AD]">Loading colors...</span>}
                 </div>
 
-                <div className="grid max-h-[348px] grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
                   <button
                     type="button"
                     onClick={() => setSelectedColorId(null)}
@@ -255,7 +257,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
             {product.highlights.length > 0 && (
               <div className="rounded-2xl border border-[#E5ECF8] bg-[#FBFCFF] p-4">
                 <h3 className="mb-3 text-xl font-bold text-[#00113A]">Key Features</h3>
-                <ul className="max-h-[260px] list-disc space-y-2 overflow-y-auto pl-5 pr-2 text-gray-600">
+                <ul className="list-disc space-y-2 pl-5 text-gray-600">
                   {product.highlights.map((highlight, index) => (
                     <li key={`${highlight}-${index}`} className="break-words [overflow-wrap:anywhere]">{highlight}</li>
                   ))}

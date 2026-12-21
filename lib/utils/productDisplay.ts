@@ -8,8 +8,31 @@ export function getProductImage(product: Product | null | undefined) {
   return getApiAssetUrl(firstImage) || fallbackProductImage;
 }
 
+export function normalizeCatalogName(name: string | null | undefined) {
+  return (name ?? '').replace(/[\s-]+/g, '').toLowerCase();
+}
+
+export function isWetSuitName(name: string | null | undefined) {
+  const normalizedName = normalizeCatalogName(name);
+  return normalizedName === 'wetsuit' || normalizedName === 'wetsuits';
+}
+
+export function isDiveWearName(name: string | null | undefined) {
+  return normalizeCatalogName(name) === 'divewear';
+}
+
+export function isWetSuitProduct(
+  categoryName: string | null | undefined,
+  subCategoryName: string | null | undefined
+) {
+  if (!isWetSuitName(subCategoryName)) return false;
+  if (!categoryName) return true;
+  return isDiveWearName(categoryName) || isWetSuitName(categoryName);
+}
+
 export function getProductSubtitle(product: Product) {
-  return product.subCategoryName || product.categoryName || product.type || 'Dive Pro gear';
+  const visibleType = product.type && product.type !== 'None' ? product.type : '';
+  return product.subCategoryName || product.categoryName || visibleType || 'Dive Pro gear';
 }
 
 export function slugifyProductName(name: string) {

@@ -163,7 +163,7 @@ export default function ProductReviews({ productId, summary }: ProductReviewsPro
   };
 
   return (
-    <section id="product-reviews" className="mt-16 w-full">
+    <section id="product-reviews" className="mt-16 w-full space-y-8">
       <div className="rounded-[28px] border border-[#D9E4F5] bg-white p-4 shadow-[0_18px_50px_rgba(0,17,58,0.05)] md:p-6 lg:p-8">
         <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>

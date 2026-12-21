@@ -27,55 +27,68 @@ export default function ProductCard({ id, title, subtitle, imageSrc, product }: 
   const isSaved = canToggleWishlist && wishlist.has(numericProductId);
   const productHref = product ? getProductPath(product) : `/products/${productId}`;
 
+  const showTypeBadge = Boolean(product?.type && product.type !== 'None');
+
   return (
-    <div className="bg-white rounded-[24px] flex flex-col h-full overflow-hidden hover:shadow-2xl transition-all duration-300 group relative">
-      
+    <div className="group relative flex h-full flex-col overflow-hidden rounded-[22px] border border-[#E5ECF6] bg-white shadow-[0_6px_24px_rgba(0,17,58,0.04)] transition-all duration-300 hover:-translate-y-1 hover:border-[#C9D8F2] hover:shadow-[0_18px_40px_rgba(0,17,58,0.10)]">
       {/* Heart Icon */}
       <button
         type="button"
         disabled={!canToggleWishlist}
         onClick={() => wishlist.toggle(numericProductId)}
-        className={`absolute top-6 right-6 z-10 transition-transform hover:scale-110 disabled:cursor-not-allowed disabled:opacity-50 ${
-          isSaved ? 'text-[#0037AD]' : 'text-[#0037AD]/75'
+        className={`absolute right-3.5 top-3.5 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/90 shadow-sm backdrop-blur-sm transition-all hover:scale-105 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50 ${
+          isSaved ? 'text-[#0037AD]' : 'text-[#0037AD]/80 hover:text-[#0037AD]'
         }`}
         aria-label={isSaved ? `Remove ${productTitle} from wishlist` : `Save ${productTitle} to wishlist`}
         aria-pressed={isSaved}
       >
-        <FiHeart size={24} className={isSaved ? 'fill-current' : ''} />
+        <FiHeart size={18} className={isSaved ? 'fill-current' : ''} />
       </button>
 
       {/* Product Image */}
-      <Link href={productHref} className="relative mb-4 block h-60 w-full cursor-pointer bg-[#F8FAFF] sm:mb-6 sm:h-72 md:h-80">
+      <Link
+        href={productHref}
+        className="relative block aspect-[4/4.2] w-full overflow-hidden bg-[#EAECEF]"
+      >
         <Image
           src={productImageSrc}
           alt={productTitle}
           fill
           draggable={false}
           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-          className="object-contain transition-transform duration-500 group-hover:scale-105"
+          className="object-cover object-top transition-transform duration-500 group-hover:scale-105"
         />
       </Link>
 
       {/* Content */}
-      <div className="flex flex-row items-end justify-between mt-auto w-full p-6 pt-0">
-        <div className="min-w-0">
-          <h3 className="break-words text-[#0037AD] font-bold text-lg sm:text-xl mb-1 leading-tight [overflow-wrap:anywhere]">
-            {productTitle}
-          </h3>
-          <p className="break-words text-gray-400 text-sm [overflow-wrap:anywhere]">
+      <div className="flex flex-1 flex-col p-5">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <p className="truncate text-xs font-semibold uppercase tracking-[0.08em] text-[#6B7280]">
             {productSubtitle}
           </p>
+          {showTypeBadge && (
+            <span className="flex-shrink-0 rounded-full bg-[#EEF3FF] px-2.5 py-0.5 text-[11px] font-bold text-[#0037AD]">
+              {product?.type}
+            </span>
+          )}
         </div>
 
-        {/* Action Button */}
-          <Link 
-          href={productHref}
-          className="py-2 px-3 sm:py-2.5 sm:px-5 rounded-full bg-[#0037AD] text-white font-bold hover:bg-[#00267A] transition-colors text-xs sm:text-sm flex items-center shadow-md whitespace-nowrap"
-        >
-          View Details <FaArrowRight className="ml-2 text-xs" />
+        <Link href={productHref} className="block">
+          <h3 className="line-clamp-2 break-words text-[17px] font-bold leading-snug text-[#00113A] transition-colors group-hover:text-[#0037AD] [overflow-wrap:anywhere]">
+            {productTitle}
+          </h3>
         </Link>
-      </div>
 
+        {/* Action Button */}
+        <div className="mt-auto pt-4">
+          <Link
+            href={productHref}
+            className="inline-flex w-full items-center justify-center rounded-full bg-[#0037AD] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#00267A]"
+          >
+            View Details <FaArrowRight className="ml-2 text-xs transition-transform group-hover:translate-x-0.5" />
+          </Link>
+        </div>
+      </div>
     </div>
   );
 }

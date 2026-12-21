@@ -22,8 +22,8 @@ export default function ProductTabs({ sections = [] }: ProductTabsProps) {
 
   return (
     <div className="mb-16 mt-16 w-full">
-      <div className="flex overflow-x-auto border-b border-gray-200">
-        <div className="flex min-w-max space-x-8 px-4 md:px-0">
+      <div className="hide-scrollbar flex overflow-x-auto border-b border-gray-200">
+        <div className="flex min-w-max space-x-8 px-1 md:px-0">
           {tabs.map((tab) => (
             <button
               key={tab.id}

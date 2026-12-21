@@ -1,4 +1,6 @@
-export type ProductType = 'Shorty' | 'Full';
+export type ProductType = 'Shorty' | 'Full' | 'None';
+
+export const WETSUIT_TYPES: Array<'Shorty' | 'Full'> = ['Shorty', 'Full'];
 
 export interface ProductSectionItem {
   productSectionId: number;

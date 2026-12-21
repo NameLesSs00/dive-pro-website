@@ -31,7 +31,7 @@ export default function Home() {
                 <p>The love for diving and variety of diving! <br/>The love for unknown new experiences and seeing The new!</p>
                 <p>The new friendship and common interest opportunity to meet with the creators of large companies and immerse him in the study of new equipment and skills.</p>
               </div>
-              <Link href="/about" className="inline-flex items-center justify-center bg-[#0037AD] hover:bg-[#00267A] text-white font-bold py-3 px-8 rounded-full transition-colors duration-300 shadow-md">
+              <Link href="/about-us" className="inline-flex items-center justify-center bg-[#0037AD] hover:bg-[#00267A] text-white font-bold py-3 px-8 rounded-full transition-colors duration-300 shadow-md">
                 Read More About Us <FaArrowRight className="ml-2" />
               </Link>
             </div>
