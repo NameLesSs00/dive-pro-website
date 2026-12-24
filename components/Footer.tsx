@@ -3,8 +3,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { FiPhone, FiGlobe, FiMapPin } from 'react-icons/fi';
-import { FaFacebookF, FaInstagram, FaTiktok, FaXTwitter } from 'react-icons/fa6';
 
 export default function Footer() {
   const pathname = usePathname();
@@ -61,40 +59,23 @@ export default function Footer() {
             />
             <div className="h-[56px] hidden md:block" aria-hidden="true" />
             <h3 className="font-semibold text-lg mb-4">Contact Us</h3>
-            <ul className="space-y-3 text-sm text-blue-100">
-              <li className="flex items-center gap-3">
-                <FiPhone className="text-lg flex-shrink-0" />
-                <span>+00 (123) 456 889</span>
-              </li>
-              <li className="flex items-center gap-3">
-                <FiGlobe className="text-lg flex-shrink-0" />
-                <span>contact@example.com</span>
-              </li>
-              <li className="flex items-start gap-3">
-                <FiMapPin className="text-lg flex-shrink-0 mt-1" />
-                <span>583 Main Street, NY, USA</span>
-              </li>
-            </ul>
+            <p className="text-sm leading-6 text-blue-100">
+              Questions about products, orders, or diving equipment? Send us a message through our contact page.
+            </p>
+            <Link href="/contact-us" className="mt-4 inline-flex w-fit font-semibold text-white hover:text-blue-300 transition-colors">
+              Contact us
+            </Link>
           </div>
 
-          {/* Col 4: Follow Us — spacer keeps heading aligned with Contact Us */}
+          {/* Col 4: Customer care — spacer keeps heading aligned with Contact Us */}
           <div className="flex flex-col">
             <div className="h-[56px] hidden md:block" aria-hidden="true" />
-            <h3 className="font-semibold text-lg mb-4">Follow Us</h3>
-            <div className="flex items-center gap-4">
-              <a href="#" className="hover:text-blue-300 transition-colors" aria-label="Facebook">
-                <FaFacebookF className="text-xl" />
-              </a>
-              <a href="#" className="hover:text-blue-300 transition-colors" aria-label="Instagram">
-                <FaInstagram className="text-xl" />
-              </a>
-              <a href="#" className="hover:text-blue-300 transition-colors" aria-label="TikTok">
-                <FaTiktok className="text-xl" />
-              </a>
-              <a href="#" className="hover:text-blue-300 transition-colors" aria-label="X (Twitter)">
-                <FaXTwitter className="text-xl" />
-              </a>
-            </div>
+            <h3 className="font-semibold text-lg mb-4">Customer care</h3>
+            <ul className="space-y-3 text-sm text-blue-100">
+              <li><Link href="/faq" className="hover:text-white transition-colors">Frequently asked questions</Link></li>
+              <li><Link href="/store-locator" className="hover:text-white transition-colors">Store locator</Link></li>
+              <li><Link href="/contact-us" className="hover:text-white transition-colors">Contact support</Link></li>
+            </ul>
           </div>
 
         </div>

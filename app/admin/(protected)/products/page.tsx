@@ -3,23 +3,45 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { FormEvent, useMemo, useState } from 'react';
-import { FiCheckCircle, FiEdit2, FiPlus, FiSearch, FiTrash2, FiX } from 'react-icons/fi';
+import {
+  FiCheckCircle,
+  FiChevronLeft,
+  FiChevronRight,
+  FiEdit2,
+  FiPlus,
+  FiSearch,
+  FiStar,
+  FiTrash2,
+  FiX,
+} from 'react-icons/fi';
 import ApiErrorMessage from '@/components/api/ApiErrorMessage';
 import { useCategories } from '@/features/categories/categoryQueries';
 import { useMaterials } from '@/features/materials/materialQueries';
 import {
+  useAddProductColorImages,
   useCreateProductColor,
+  useDeleteProductColorImage,
   useDeleteProductColor,
   useProductColors,
+  useReorderProductColorImages,
   useUpdateProductColor,
 } from '@/features/productColors/productColorQueries';
 import { useCreateProduct, useDeleteProduct, useProducts, useUpdateProduct } from '@/features/products/productQueries';
 import { useSizes } from '@/features/sizes/sizeQueries';
+import { useFins } from '@/features/fins/finQueries';
+import { useThicknesses } from '@/features/thicknesses/thicknessQueries';
 import { useSubCategories } from '@/features/subCategories/subCategoryQueries';
 import { selectAccessToken } from '@/features/auth/authSelectors';
-import { CreateProductRequest, Product, ProductColor, ProductType, WETSUIT_TYPES } from '@/lib/models/product';
+import {
+  CreateProductRequest,
+  Product,
+  ProductColor,
+  ProductColorImage,
+  ProductType,
+  WETSUIT_TYPES,
+} from '@/lib/models/product';
 import { getApiAssetUrl } from '@/lib/config/api';
-import { getProductImage, isWetSuitProduct } from '@/lib/utils/productDisplay';
+import { getProductImage, isWetSuitProduct, sortProductImages } from '@/lib/utils/productDisplay';
 import { useAppSelector } from '@/store/hooks';
 
 const pageSize = 10;
@@ -30,6 +52,8 @@ type ProductForm = {
   categoryId: string;
   subCategoryId: string;
   materialId: string;
+  thicknessIds: string[];
+  finIds: string[];
   type: ProductType;
   isFeatured: boolean;
   sizes: string[];
@@ -46,7 +70,7 @@ type ProductColorForm = {
   id?: number;
   productId?: number;
   colorName: string;
-  existingImages: string[];
+  existingImages: ProductColorImage[];
   newImages: ColorImagePreview[];
   isDeleted?: boolean;
 };
@@ -63,6 +87,8 @@ const initialForm: ProductForm = {
   categoryId: '',
   subCategoryId: '',
   materialId: '',
+  thicknessIds: [],
+  finIds: [],
   type: 'None',
   isFeatured: false,
   sizes: [],
@@ -108,7 +134,7 @@ function toColorForms(colors: ProductColor[] = []): ProductColorForm[] {
     id: color.id,
     productId: color.productId,
     colorName: color.colorName,
-    existingImages: color.images ?? [],
+    existingImages: sortProductImages(color.images ?? []),
     newImages: [],
   }));
 }
@@ -155,18 +181,9 @@ function normalizeSections(formSections: ProductForm['sections']) {
   return Array.from(sections.values());
 }
 
-function areStringArraysEqual(first: string[], second: string[]) {
-  if (first.length !== second.length) return false;
-  return first.every((value, index) => value === second[index]);
-}
-
 function isExistingColorChanged(color: ProductColorForm, originalColor?: ProductColor) {
   if (!originalColor) return true;
-
-  return (
-    color.colorName.trim() !== originalColor.colorName ||
-    !areStringArraysEqual(color.existingImages, originalColor.images ?? [])
-  );
+  return color.colorName.trim() !== originalColor.colorName;
 }
 
 function toForm(product: Product): ProductForm {
@@ -178,6 +195,8 @@ function toForm(product: Product): ProductForm {
     categoryId: String(product.categoryId),
     subCategoryId: String(product.subCategoryId),
     materialId: String(product.materialId),
+    thicknessIds: product.thicknesses.map((thickness) => String(thickness.id)),
+    finIds: product.fins.map((fin) => String(fin.id)),
     type: isWetsuit ? (product.type === 'Shorty' || product.type === 'Full' ? product.type : 'Shorty') : 'None',
     isFeatured: product.isFeatured,
     sizes: product.sizes.map((size) => String(size.sizeId)),
@@ -203,6 +222,8 @@ function buildPayload(form: ProductForm, canSelectWetsuitType: boolean): CreateP
     categoryId: Number(form.categoryId),
     subCategoryId: Number(form.subCategoryId),
     materialId: Number(form.materialId),
+    thicknessIds: form.thicknessIds.map(Number).filter(Boolean),
+    finIds: form.finIds.map(Number).filter(Boolean),
     type: canSelectWetsuitType ? (form.type === 'None' ? 'Shorty' : form.type) : 'None',
     isFeatured: form.isFeatured,
     sizes: form.sizes.map(Number).filter(Boolean),
@@ -238,12 +259,17 @@ export default function AdminProductsPage() {
   const subCategoriesQuery = useSubCategories(token, { pageNumber: 1, pageSize: 200, search: '' });
   const materialsQuery = useMaterials(token, { pageNumber: 1, pageSize: 100, search: '' });
   const sizesQuery = useSizes(token, { pageNumber: 1, pageSize: 100, search: '' });
+  const finsQuery = useFins(token, { pageNumber: 1, pageSize: 100, search: '' });
+  const thicknessesQuery = useThicknesses(token, { pageNumber: 1, pageSize: 100, search: '' });
   const createMutation = useCreateProduct(token);
   const updateMutation = useUpdateProduct(token);
   const deleteMutation = useDeleteProduct(token);
   const createColorMutation = useCreateProductColor(token);
   const updateColorMutation = useUpdateProductColor(token);
   const deleteColorMutation = useDeleteProductColor(token);
+  const addColorImagesMutation = useAddProductColorImages(token);
+  const deleteColorImageMutation = useDeleteProductColorImage(token);
+  const reorderColorImagesMutation = useReorderProductColorImages(token);
   const productColorsQuery = useProductColors(isModalOpen ? selectedProductId : null, token);
 
   const products = useMemo(() => productsQuery.data?.products ?? [], [productsQuery.data?.products]);
@@ -254,6 +280,11 @@ export default function AdminProductsPage() {
   );
   const materials = useMemo(() => materialsQuery.data?.materials ?? [], [materialsQuery.data?.materials]);
   const sizes = useMemo(() => sizesQuery.data?.sizes ?? [], [sizesQuery.data?.sizes]);
+  const fins = useMemo(() => finsQuery.data?.fins ?? [], [finsQuery.data?.fins]);
+  const thicknesses = useMemo(
+    () => thicknessesQuery.data?.thicknesses ?? [],
+    [thicknessesQuery.data?.thicknesses],
+  );
   const pagination = productsQuery.data?.pagination;
   const totalCount = Number(pagination?.totalCount ?? products.length);
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
@@ -263,7 +294,10 @@ export default function AdminProductsPage() {
     updateMutation.isPending ||
     createColorMutation.isPending ||
     updateColorMutation.isPending ||
-    deleteColorMutation.isPending;
+    deleteColorMutation.isPending ||
+    addColorImagesMutation.isPending ||
+    deleteColorImageMutation.isPending ||
+    reorderColorImagesMutation.isPending;
   const modalError = selectedProduct ? updateMutation.error : createMutation.error;
   const showModalError = selectedProduct ? updateMutation.isError : createMutation.isError;
 
@@ -487,16 +521,42 @@ export default function AdminProductsPage() {
     });
   };
 
+  const moveSavedImage = (localId: string, imageId: number, direction: 'left' | 'right') => {
+    updateColorForm(localId, (current) => {
+      const images = [...current.existingImages];
+      const currentIndex = images.findIndex((image) => image.id === imageId);
+      const nextIndex = direction === 'left' ? currentIndex - 1 : currentIndex + 1;
+      if (currentIndex < 0 || nextIndex < 0 || nextIndex >= images.length) return current;
+
+      [images[currentIndex], images[nextIndex]] = [images[nextIndex], images[currentIndex]];
+      return { ...current, existingImages: images };
+    });
+  };
+
+  const setSavedImageAsHero = (localId: string, imageId: number) => {
+    updateColorForm(localId, (current) => {
+      const heroImage = current.existingImages.find((image) => image.id === imageId);
+      if (!heroImage) return current;
+
+      return {
+        ...current,
+        existingImages: [
+          heroImage,
+          ...current.existingImages.filter((image) => image.id !== imageId),
+        ],
+      };
+    });
+  };
+
   const syncProductColors = async (productId: number, colors: ProductColorForm[], originalColors: ProductColor[] = []) => {
     const originalColorMap = new Map(originalColors.map((color) => [color.id, color]));
     const deletedColors = colors.filter((color) => color.id && color.isDeleted);
     const activeColors = colors.filter((color) => !color.isDeleted && color.colorName.trim());
     const existingColors = activeColors.filter((color) => color.id);
-    const changedExistingColors = existingColors.filter((color) =>
-      isExistingColorChanged(color, originalColorMap.get(Number(color.id))),
-    );
+    const changedExistingColors = existingColors.filter((color) => {
+      return isExistingColorChanged(color, originalColorMap.get(Number(color.id)));
+    });
     const newColors = activeColors.filter((color) => !color.id);
-    const newImagesForExistingColors = existingColors.filter((color) => color.newImages.length > 0);
 
     await Promise.all(
       deletedColors.map((color) =>
@@ -510,24 +570,54 @@ export default function AdminProductsPage() {
           id: Number(color.id),
           payload: {
             colorName: color.colorName,
-            imageUrls: color.existingImages,
           },
         }),
       ),
     );
 
     await Promise.all(
-      newColors.map((color) =>
-        createColorMutation.mutateAsync({
-          productId,
-          colorName: color.colorName,
-          images: color.newImages.map((image) => image.file),
-        }),
-      ),
+      existingColors.map(async (color) => {
+        const colorId = Number(color.id);
+        const originalColor = originalColorMap.get(colorId);
+        const originalImages = sortProductImages(originalColor?.images ?? []);
+        const retainedIds = new Set(color.existingImages.map((image) => image.id));
+        const deletedImages = originalImages.filter((image) => !retainedIds.has(image.id));
+
+        await Promise.all(
+          deletedImages.map((image) =>
+            deleteColorImageMutation.mutateAsync({ productColorId: colorId, imageId: image.id }),
+          ),
+        );
+
+        const originalRetainedIds = originalImages
+          .filter((image) => retainedIds.has(image.id))
+          .map((image) => image.id)
+          .join(',');
+        const nextRetainedIds = color.existingImages.map((image) => image.id).join(',');
+
+        if (color.existingImages.length > 0 && (originalRetainedIds !== nextRetainedIds || deletedImages.length > 0)) {
+          await reorderColorImagesMutation.mutateAsync({
+            productColorId: colorId,
+            payload: {
+              imageOrders: color.existingImages.map((image, index) => ({
+                imageId: image.id,
+                displayOrder: index + 1,
+              })),
+            },
+          });
+        }
+
+        if (color.newImages.length) {
+          await addColorImagesMutation.mutateAsync({
+            productColorId: colorId,
+            payload: { images: color.newImages.map((image) => image.file) },
+          });
+        }
+      }),
     );
 
     await Promise.all(
-      newImagesForExistingColors.map((color) =>
+      newColors.map((color) =>
         createColorMutation.mutateAsync({
           productId,
           colorName: color.colorName,
@@ -851,6 +941,90 @@ export default function AdminProductsPage() {
                 </label>
               </div>
 
+              <div className="grid gap-4 md:grid-cols-2">
+                <fieldset className="rounded-lg border border-[#E5ECF8] bg-[#F7FAFF] p-4">
+                  <legend className="px-1 text-sm font-bold text-[#00113A]">
+                    Thicknesses <span className="font-normal text-[#5E6675]">(Optional)</span>
+                  </legend>
+                  <p className="mb-3 text-xs text-[#5E6675]">Select every thickness that applies.</p>
+                  <div className="flex min-h-12 flex-wrap gap-2">
+                    {thicknesses.map((thickness) => {
+                      const value = String(thickness.id);
+                      const checked = form.thicknessIds.includes(value);
+                      return (
+                        <label
+                          key={thickness.id}
+                          className={`inline-flex h-7 cursor-pointer items-center rounded-full border px-2.5 text-xs font-bold leading-none transition-colors ${
+                            checked
+                              ? 'border-[#0037AD] bg-[#EAF1FF] text-[#0037AD]'
+                              : 'border-[#D9E4F5] bg-white text-[#5E6675] hover:border-[#0037AD]'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(event) =>
+                              updateForm(
+                                'thicknessIds',
+                                event.target.checked
+                                  ? [...form.thicknessIds, value]
+                                  : form.thicknessIds.filter((id) => id !== value),
+                              )
+                            }
+                            className="sr-only"
+                          />
+                          {thickness.value}
+                        </label>
+                      );
+                    })}
+                    {thicknesses.length === 0 && (
+                      <p className="text-sm font-semibold text-[#5E6675]">No thicknesses available.</p>
+                    )}
+                  </div>
+                </fieldset>
+
+                <fieldset className="rounded-lg border border-[#E5ECF8] bg-[#F7FAFF] p-4">
+                  <legend className="px-1 text-sm font-bold text-[#00113A]">
+                    Fins <span className="font-normal text-[#5E6675]">(Optional)</span>
+                  </legend>
+                  <p className="mb-3 text-xs text-[#5E6675]">Select every fin size that applies.</p>
+                  <div className="flex min-h-12 flex-wrap gap-2">
+                    {fins.map((fin) => {
+                      const value = String(fin.id);
+                      const checked = form.finIds.includes(value);
+                      return (
+                        <label
+                          key={fin.id}
+                          className={`inline-flex h-7 cursor-pointer items-center rounded-full border px-2.5 text-xs font-bold leading-none transition-colors ${
+                            checked
+                              ? 'border-[#0037AD] bg-[#EAF1FF] text-[#0037AD]'
+                              : 'border-[#D9E4F5] bg-white text-[#5E6675] hover:border-[#0037AD]'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(event) =>
+                              updateForm(
+                                'finIds',
+                                event.target.checked
+                                  ? [...form.finIds, value]
+                                  : form.finIds.filter((id) => id !== value),
+                              )
+                            }
+                            className="sr-only"
+                          />
+                          {fin.value}
+                        </label>
+                      );
+                    })}
+                    {fins.length === 0 && (
+                      <p className="text-sm font-semibold text-[#5E6675]">No fins available.</p>
+                    )}
+                  </div>
+                </fieldset>
+              </div>
+
               <label className="block">
                 <span className="mb-2 block text-sm font-bold text-[#00113A]">Description</span>
                 <textarea value={form.description} onChange={(event) => updateForm('description', event.target.value)} required rows={4} className="w-full rounded-lg border border-[#D9E4F5] bg-[#F7FAFF] px-4 py-3 text-[#00113A] outline-none focus:border-[#0037AD]" />
@@ -965,30 +1139,96 @@ export default function AdminProductsPage() {
 
                           {color.existingImages.length > 0 && (
                             <div className="mb-4">
-                              <p className="mb-2 text-xs font-bold uppercase tracking-[0.14em] text-[#5E6675]">Saved images</p>
+                              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#5E6675]">Saved images</p>
+                                <p className="text-xs font-semibold text-[#5E6675]">
+                                  First image is used as the hero / card image.
+                                </p>
+                              </div>
                               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
-                                {color.existingImages.map((imageUrl) => (
-                                  <div key={imageUrl} className="relative h-24 overflow-hidden rounded-lg border border-[#D9E4F5] bg-white">
-                                    <img
-                                      src={getApiAssetUrl(imageUrl)}
-                                      alt={color.colorName || 'Product color'}
-                                      className="h-full w-full object-contain p-2"
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        updateColorForm(color.localId, (current) => ({
-                                          ...current,
-                                          existingImages: current.existingImages.filter((image) => image !== imageUrl),
-                                        }))
-                                      }
-                                      className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-md bg-white text-red-600 shadow"
-                                      aria-label="Remove image"
+                                {color.existingImages.map((image, imageIndex) => {
+                                  const isHero = imageIndex === 0;
+                                  const isLast = imageIndex === color.existingImages.length - 1;
+
+                                  return (
+                                    <div
+                                      key={image.id}
+                                      className={`flex flex-col overflow-hidden rounded-lg border bg-white transition-all ${
+                                        isHero
+                                          ? 'border-[#0037AD] ring-2 ring-[#0037AD]/20'
+                                          : 'border-[#D9E4F5]'
+                                      }`}
                                     >
-                                      <FiX className="h-4 w-4" />
-                                    </button>
-                                  </div>
-                                ))}
+                                      <div className="relative h-24 w-full bg-white">
+                                        <img
+                                          src={getApiAssetUrl(image.imageUrl)}
+                                          alt={color.colorName || 'Product color'}
+                                          className="h-full w-full object-contain p-2"
+                                        />
+                                        {isHero && (
+                                          <span className="absolute left-1 top-1 inline-flex items-center gap-1 rounded bg-[#0037AD] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white shadow">
+                                            <FiStar className="h-2.5 w-2.5 fill-current" />
+                                            Hero
+                                          </span>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            updateColorForm(color.localId, (current) => ({
+                                              ...current,
+                                              existingImages: current.existingImages.filter(
+                                                (savedImage) => savedImage.id !== image.id,
+                                              ),
+                                            }))
+                                          }
+                                          className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-md bg-white text-red-600 shadow hover:bg-red-50"
+                                          aria-label="Remove image"
+                                        >
+                                          <FiX className="h-4 w-4" />
+                                        </button>
+                                      </div>
+
+                                      <div className="flex items-center gap-1 border-t border-[#E5ECF8] bg-[#F7FAFF] p-1">
+                                        <button
+                                          type="button"
+                                          disabled={isHero}
+                                          onClick={() => moveSavedImage(color.localId, image.id, 'left')}
+                                          className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded bg-white text-[#0037AD] shadow-sm hover:bg-[#EAF1FF] disabled:cursor-not-allowed disabled:opacity-40"
+                                          aria-label="Move image left"
+                                          title="Move left"
+                                        >
+                                          <FiChevronLeft className="h-3.5 w-3.5" />
+                                        </button>
+
+                                        <button
+                                          type="button"
+                                          disabled={isHero}
+                                          onClick={() => setSavedImageAsHero(color.localId, image.id)}
+                                          className={`flex h-6 flex-1 items-center justify-center gap-1 rounded px-1 text-[10px] font-bold transition-colors ${
+                                            isHero
+                                              ? 'bg-[#0037AD] text-white'
+                                              : 'bg-white text-[#0037AD] shadow-sm hover:bg-[#EAF1FF]'
+                                          }`}
+                                          title={isHero ? 'Current hero image' : 'Make this the first (hero) image'}
+                                        >
+                                          <FiStar className={`h-2.5 w-2.5 ${isHero ? 'fill-current' : ''}`} />
+                                          {isHero ? 'Hero' : 'Set Hero'}
+                                        </button>
+
+                                        <button
+                                          type="button"
+                                          disabled={isLast}
+                                          onClick={() => moveSavedImage(color.localId, image.id, 'right')}
+                                          className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded bg-white text-[#0037AD] shadow-sm hover:bg-[#EAF1FF] disabled:cursor-not-allowed disabled:opacity-40"
+                                          aria-label="Move image right"
+                                          title="Move right"
+                                        >
+                                          <FiChevronRight className="h-3.5 w-3.5" />
+                                        </button>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
                               </div>
                             </div>
                           )}

@@ -22,6 +22,8 @@ function buildProductsQuery(params: ProductListParams = {}) {
   setNumberOrString(query, 'Color', params.color);
   setNumberOrString(query, 'SizeId', params.sizeId);
   setNumberOrString(query, 'Size', params.size);
+  setNumberOrString(query, 'ThicknessId', params.thicknessId);
+  setNumberOrString(query, 'FinId', params.finId);
   setNumberOrString(query, 'SectionName', params.sectionName);
   setNumberOrString(query, 'Key', params.key);
   setNumberOrString(query, 'Value', params.value);

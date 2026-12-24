@@ -2,12 +2,24 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  addProductColorImages,
   createProductColor,
+  createProductColorsBulk,
+  deleteProductColorImage,
   deleteProductColor,
   getProductColors,
+  reorderProductColorImages,
   updateProductColor,
 } from '@/lib/apis/productColorsApi';
-import { CreateProductColorRequest, Product, ProductColor, UpdateProductColorRequest } from '@/lib/models/product';
+import {
+  AddProductColorImagesRequest,
+  CreateProductColorBulkRequest,
+  CreateProductColorRequest,
+  Product,
+  ProductColor,
+  ReorderProductColorImagesRequest,
+  UpdateProductColorRequest,
+} from '@/lib/models/product';
 import { productsQueryKey } from '@/features/products/productQueries';
 
 export const productColorsQueryKey = ['product-colors'];
@@ -99,6 +111,87 @@ export function useDeleteProductColor(token: string | null) {
     },
     onSuccess: ({ id, productId }) => {
       updateProductColorCaches(queryClient, productId, (colors) => colors.filter((color) => color.id !== id));
+    },
+  });
+}
+
+export function useAddProductColorImages(token: string | null) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({
+      productColorId,
+      payload,
+    }: {
+      productColorId: number;
+      payload: AddProductColorImagesRequest;
+    }) => {
+      if (!token) throw new Error('You need to login again.');
+      const response = await addProductColorImages(productColorId, payload, token);
+      return response.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: productColorsQueryKey });
+      queryClient.invalidateQueries({ queryKey: productsQueryKey });
+    },
+  });
+}
+
+export function useReorderProductColorImages(token: string | null) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({
+      productColorId,
+      payload,
+    }: {
+      productColorId: number;
+      payload: ReorderProductColorImagesRequest;
+    }) => {
+      if (!token) throw new Error('You need to login again.');
+      const response = await reorderProductColorImages(productColorId, payload, token);
+      return response.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: productColorsQueryKey });
+      queryClient.invalidateQueries({ queryKey: productsQueryKey });
+    },
+  });
+}
+
+export function useDeleteProductColorImage(token: string | null) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({
+      productColorId,
+      imageId,
+    }: {
+      productColorId: number;
+      imageId: number;
+    }) => {
+      if (!token) throw new Error('You need to login again.');
+      await deleteProductColorImage(productColorId, imageId, token);
+      return { productColorId, imageId };
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: productColorsQueryKey });
+      queryClient.invalidateQueries({ queryKey: productsQueryKey });
+    },
+  });
+}
+
+export function useCreateProductColorsBulk(token: string | null) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (payload: CreateProductColorBulkRequest) => {
+      if (!token) throw new Error('You need to login again.');
+      return (await createProductColorsBulk(payload, token)).data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: productColorsQueryKey });
+      queryClient.invalidateQueries({ queryKey: productsQueryKey });
     },
   });
 }

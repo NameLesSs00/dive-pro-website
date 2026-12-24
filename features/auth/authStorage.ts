@@ -1,6 +1,7 @@
 import { AuthSession } from '@/lib/models/auth';
 
 const AUTH_STORAGE_KEY = 'dive-pro-admin-auth';
+export const AUTH_EXPIRED_EVENT = 'dive-pro-auth-expired';
 
 export function loadStoredAuth(): AuthSession | null {
   if (typeof window === 'undefined') return null;
@@ -30,4 +31,9 @@ export function saveStoredAuth(session: AuthSession) {
 export function clearStoredAuth() {
   if (typeof window === 'undefined') return;
   window.localStorage.removeItem(AUTH_STORAGE_KEY);
+}
+
+export function notifyAuthExpired() {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
 }

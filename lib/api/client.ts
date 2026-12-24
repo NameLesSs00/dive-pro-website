@@ -1,4 +1,5 @@
 import { API_BASE_URL } from '@/lib/config/api';
+import { notifyAuthExpired } from '@/features/auth/authStorage';
 import { ApiError, ApiPagination, ApiResponse } from '@/lib/models/apiResponse';
 
 type ApiRequestOptions = {
@@ -72,6 +73,10 @@ export async function apiRequest<T>(
     },
     body: body ? (isFormData ? body : JSON.stringify(body)) : undefined,
   });
+
+  if (response.status === 401 || response.status === 403) {
+    notifyAuthExpired();
+  }
 
   let payload: unknown = null;
 

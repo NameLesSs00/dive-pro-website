@@ -15,8 +15,10 @@ import {
   FiMaximize,
   FiMapPin,
   FiMessageSquare,
+  FiNavigation,
   FiShield,
   FiUsers,
+  FiDroplet,
 } from 'react-icons/fi';
 import AdminLoadingPanel from '@/components/admin/AdminLoadingPanel';
 import { clearAuthSession } from '@/features/auth/authSlice';
@@ -31,6 +33,8 @@ const adminLinks = [
   { href: '/admin/subcategories', label: 'Subcategories', icon: FiList },
   { href: '/admin/sizes', label: 'Sizes', icon: FiMaximize },
   { href: '/admin/materials', label: 'Materials', icon: FiPackage },
+  { href: '/admin/thicknesses', label: 'Thicknesses', icon: FiDroplet },
+  { href: '/admin/fins', label: 'Fins', icon: FiNavigation },
   { href: '/admin/products', label: 'Products', icon: FiPackage },
   { href: '/admin/reviews', label: 'Reviews', icon: FiMessageSquare },
   { href: '/admin/locators', label: 'Locators', icon: FiMapPin },

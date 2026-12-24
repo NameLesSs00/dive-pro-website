@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, Suspense, useMemo, useState } from "react";
+import { FormEvent, Suspense, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -11,6 +11,8 @@ import ProductCard from "@/components/ProductCard";
 import { usePublicCategories } from "@/features/categories/categoryQueries";
 import { usePublicProducts } from "@/features/products/productQueries";
 import { usePublicSubCategories } from "@/features/subCategories/subCategoryQueries";
+import { usePublicFins } from "@/features/fins/finQueries";
+import { usePublicThicknesses } from "@/features/thicknesses/thicknessQueries";
 import { Category } from "@/lib/models/category";
 import { WETSUIT_TYPES, type ProductType } from "@/lib/models/product";
 import { SubCategory } from "@/lib/models/subCategory";
@@ -60,23 +62,34 @@ function ListSkeleton() {
 type WetSuitTypeFilterProps = {
   selectedType: ProductType | null;
   onTypeChange: (type: ProductType | null) => void;
+  disabled?: boolean;
   titleClassName: string;
   labelClassName: string;
 };
 
-function WetSuitTypeFilter({ selectedType, onTypeChange, titleClassName, labelClassName }: WetSuitTypeFilterProps) {
+function WetSuitTypeFilter({
+  selectedType,
+  onTypeChange,
+  disabled = false,
+  titleClassName,
+  labelClassName,
+}: WetSuitTypeFilterProps) {
   return (
     <>
       <h3 className={titleClassName}>Wet Suit Type</h3>
-      <div className="space-y-3">
+      <p className="mb-3 text-xs leading-5 text-[#7A8494]">
+        {disabled ? 'Available when a wetsuit category is selected.' : 'Choose a wetsuit style.'}
+      </p>
+      <div className={`space-y-1 ${disabled ? 'opacity-55' : ''}`}>
         {WETSUIT_TYPES.map((type) => {
           const isActive = selectedType === type;
 
           return (
-            <label key={type} className={labelClassName}>
+            <label key={type} className={`${labelClassName} ${disabled ? 'cursor-not-allowed' : ''}`}>
               <input
                 type="checkbox"
                 checked={isActive}
+                disabled={disabled}
                 onChange={() => onTypeChange(isActive ? null : type)}
                 className="h-4 w-4 rounded border-[#C8D3E4] accent-[#0037AD]"
               />
@@ -109,6 +122,8 @@ function ProductsPageContent() {
   const searchParams = useSearchParams();
   const queryCategoryId = toNumberParam(searchParams.get("categoryId"));
   const querySubCategoryId = toNumberParam(searchParams.get("subCategoryId"));
+  const queryThicknessId = toNumberParam(searchParams.get("thicknessId"));
+  const queryFinId = toNumberParam(searchParams.get("finId"));
   const querySearch = (searchParams.get("search") ?? "").trim();
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(queryCategoryId);
   const [selectedSubCategoryIds, setSelectedSubCategoryIds] = useState<number[]>(
@@ -117,10 +132,22 @@ function ProductsPageContent() {
   const [prevQuerySearch, setPrevQuerySearch] = useState(querySearch);
   const [searchInput, setSearchInput] = useState(querySearch);
   const [search, setSearch] = useState(querySearch);
-  const [sortBy, setSortBy] = useState("newest");
   const [selectedProductType, setSelectedProductType] = useState<ProductType | null>(null);
+  const [selectedThicknessId, setSelectedThicknessId] = useState<number | null>(queryThicknessId);
+  const [selectedFinId, setSelectedFinId] = useState<number | null>(queryFinId);
   const [pageNumber, setPageNumber] = useState(1);
   const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isMobileFiltersOpen) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isMobileFiltersOpen]);
 
   if (prevQuerySearch !== querySearch) {
     setPrevQuerySearch(querySearch);
@@ -131,6 +158,8 @@ function ProductsPageContent() {
 
   const categoriesQuery = usePublicCategories({ pageNumber: 1, pageSize: 100, search: "" });
   const subCategoriesQuery = usePublicSubCategories({ pageNumber: 1, pageSize: 200, search: "" });
+  const thicknessesQuery = usePublicThicknesses({ pageNumber: 1, pageSize: 100, search: "" });
+  const finsQuery = usePublicFins({ pageNumber: 1, pageSize: 100, search: "" });
   const categories = useMemo(
     () => sortByOrder(categoriesQuery.data?.categories ?? []),
     [categoriesQuery.data?.categories]
@@ -139,6 +168,8 @@ function ProductsPageContent() {
     () => sortByOrder(subCategoriesQuery.data?.subCategories ?? []),
     [subCategoriesQuery.data?.subCategories]
   );
+  const thicknesses = thicknessesQuery.data?.thicknesses ?? [];
+  const fins = finsQuery.data?.fins ?? [];
 
   const selectedSubCategories = subCategories.filter((subCategory) => selectedSubCategoryIds.includes(subCategory.id));
   const selectedSubCategory = selectedSubCategories[0] ?? null;
@@ -172,6 +203,8 @@ function ProductsPageContent() {
     categoryId: selectedCategoryId,
     subCategoryId: selectedSubCategoryIds.length === 1 ? selectedSubCategoryIds[0] : null,
     type: hasMixedSuitAndOtherSubCategories ? null : effectiveProductType,
+    thicknessId: selectedThicknessId,
+    finId: selectedFinId,
     search,
   });
   const queriedProducts = productsQuery.data?.products ?? [];
@@ -192,22 +225,20 @@ function ProductsPageContent() {
     effectiveCategoryId,
     ...selectedSubCategoryIds,
     effectiveProductType,
+    selectedThicknessId,
+    selectedFinId,
     search,
   ].filter(Boolean).length;
 
   const handleCategoryClick = (category: Category) => {
     setSelectedCategoryId(category.id);
     setSelectedSubCategoryIds([]);
-    if (!isDiveWearName(category.name) && !isWetSuitsCategoryName(category.name)) {
-      setSelectedProductType(null);
-    }
     setPageNumber(1);
   };
 
   const handleAllCategoriesClick = () => {
     setSelectedCategoryId(null);
     setSelectedSubCategoryIds([]);
-    setSelectedProductType(null);
     setPageNumber(1);
   };
 
@@ -215,24 +246,34 @@ function ProductsPageContent() {
     const nextSubCategoryIds = selectedSubCategoryIds.includes(subCategory.id)
       ? selectedSubCategoryIds.filter((subCategoryId) => subCategoryId !== subCategory.id)
       : [...selectedSubCategoryIds, subCategory.id];
-    const nextSubCategories = subCategories.filter((item) => nextSubCategoryIds.includes(item.id));
-    const parentCategory = categories.find((category) => category.id === subCategory.categoryId);
-    const nextAllowsWetSuitType =
-      nextSubCategories.some((item) => isWetSuitsCategoryName(item.name)) ||
-      (nextSubCategories.length === 0 &&
-        Boolean(parentCategory && (isDiveWearName(parentCategory.name) || isWetSuitsCategoryName(parentCategory.name))));
 
     setSelectedCategoryId(subCategory.categoryId);
     setSelectedSubCategoryIds(nextSubCategoryIds);
-    if (!nextAllowsWetSuitType) {
-      setSelectedProductType(null);
-    }
     setPageNumber(1);
   };
 
   const handleProductTypeChange = (type: ProductType | null) => {
     setSelectedProductType(type);
     setPageNumber(1);
+  };
+
+  const updateSelectionParam = (key: string, value: number | null) => {
+    const nextParams = new URLSearchParams(searchParams.toString());
+    if (value) nextParams.set(key, String(value));
+    else nextParams.delete(key);
+    router.replace(nextParams.toString() ? `/products?${nextParams.toString()}` : '/products', { scroll: false });
+  };
+
+  const handleThicknessChange = (value: number | null) => {
+    setSelectedThicknessId(value);
+    setPageNumber(1);
+    updateSelectionParam('thicknessId', value);
+  };
+
+  const handleFinChange = (value: number | null) => {
+    setSelectedFinId(value);
+    setPageNumber(1);
+    updateSelectionParam('finId', value);
   };
 
   const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -266,10 +307,18 @@ function ProductsPageContent() {
     setSelectedCategoryId(null);
     setSelectedSubCategoryIds([]);
     setSelectedProductType(null);
+    setSelectedThicknessId(null);
+    setSelectedFinId(null);
     setSearchInput("");
     setSearch("");
     setPageNumber(1);
     router.replace("/products", { scroll: false });
+  };
+
+  const handleApplyFilters = () => {
+    setPageNumber(1);
+    setIsMobileFiltersOpen(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   return (
@@ -320,30 +369,33 @@ function ProductsPageContent() {
 
         <div className="grid gap-7 lg:grid-cols-[270px_minmax(0,1fr)] xl:grid-cols-[290px_minmax(0,1fr)]">
           <aside className="hidden lg:block">
-            <div className="sticky top-28 bg-white pr-6">
-              <div className="mb-7">
-                <div className="mb-4 flex items-center justify-between gap-3">
-                  <h2 className="text-xl font-extrabold text-[#0037AD]">Categories</h2>
+            <div className="sticky top-28 rounded-[20px] border border-[#D9E4F5] bg-white p-5 shadow-[0_16px_45px_rgba(0,17,58,0.06)]">
+              <div className="flex items-center justify-between gap-3 border-b border-[#E5ECF8] pb-4">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#7A8494]">Refine results</p>
+                  <h2 className="mt-1 text-xl font-extrabold text-[#00113A]">Filters</h2>
+                </div>
+              </div>
+
+              <div className="py-5">
+                <div className="mb-3 flex items-center justify-between">
+                  <h3 className="text-sm font-extrabold text-[#00113A]">Category</h3>
                   {activeFilterCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={clearFilters}
-                      className="text-xs font-bold text-[#0037AD] underline-offset-4 hover:underline"
-                    >
-                      Reset
-                    </button>
+                    <span className="text-xs font-semibold text-[#7A8494]">{activeFilterCount} active</span>
                   )}
                 </div>
 
                 {categoriesQuery.isLoading ? (
                   <ListSkeleton />
                 ) : (
-                  <div className="space-y-3">
+                  <div className="space-y-1.5">
                     <button
                       type="button"
                       onClick={handleAllCategoriesClick}
-                      className={`flex w-full items-center justify-between gap-3 text-left text-sm font-bold transition-colors ${
-                        !effectiveCategoryId ? "text-[#0037AD]" : "text-[#5E6675] hover:text-[#0037AD]"
+                      className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-bold transition-colors ${
+                        !effectiveCategoryId
+                          ? "bg-[#EAF1FF] text-[#0037AD]"
+                          : "text-[#5E6675] hover:bg-[#F7FAFF] hover:text-[#0037AD]"
                       }`}
                     >
                       <span className="min-w-0 break-words [overflow-wrap:anywhere]">All Products</span>
@@ -360,8 +412,10 @@ function ProductsPageContent() {
                           key={category.id}
                           type="button"
                           onClick={() => handleCategoryClick(category)}
-                          className={`flex w-full items-center justify-between gap-3 text-left text-sm font-semibold transition-colors ${
-                            isActive ? "text-[#0037AD]" : "text-[#5E6675] hover:text-[#0037AD]"
+                          className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-semibold transition-colors ${
+                            isActive
+                              ? "bg-[#EAF1FF] text-[#0037AD]"
+                              : "text-[#5E6675] hover:bg-[#F7FAFF] hover:text-[#0037AD]"
                           }`}
                         >
                           <span className="min-w-0 break-words [overflow-wrap:anywhere]">{category.name}</span>
@@ -376,18 +430,25 @@ function ProductsPageContent() {
               </div>
 
               {(subCategoriesQuery.isLoading || activeSubCategories.length > 0) && (
-                <div className="border-t border-[#D9E4F5] pb-7 pt-7">
-                  <h3 className="mb-4 text-xl font-extrabold text-[#0037AD]">Sub Categories</h3>
+                <div className="border-t border-[#E5ECF8] py-5">
+                  <h3 className="mb-3 text-sm font-extrabold text-[#00113A]">Subcategories</h3>
 
                   {subCategoriesQuery.isLoading ? (
                     <ListSkeleton />
                   ) : (
-                    <div className="space-y-3">
+                    <div className="space-y-1">
                       {activeSubCategories.map((subCategory) => {
                         const isActive = selectedSubCategoryIds.includes(subCategory.id);
 
                         return (
-                          <label key={subCategory.id} className="flex cursor-pointer items-center gap-3 text-sm font-semibold text-[#5E6675] transition-colors hover:text-[#0037AD]">
+                          <label
+                            key={subCategory.id}
+                            className={`flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
+                              isActive
+                                ? "bg-[#EAF1FF] text-[#0037AD]"
+                                : "text-[#5E6675] hover:bg-[#F7FAFF] hover:text-[#0037AD]"
+                            }`}
+                          >
                             <input
                               type="checkbox"
                               checked={isActive}
@@ -403,16 +464,69 @@ function ProductsPageContent() {
                 </div>
               )}
 
-              {canUseWetSuitTypeFilter && (
-                <div className="border-t border-[#D9E4F5] pb-6 pt-7">
-                  <WetSuitTypeFilter
-                    selectedType={selectedProductType}
-                    onTypeChange={handleProductTypeChange}
-                    titleClassName="mb-4 text-xl font-extrabold text-[#0037AD]"
-                    labelClassName="flex cursor-pointer items-center gap-3 text-sm font-semibold text-[#5E6675] transition-colors hover:text-[#0037AD]"
-                  />
+              <div className="border-t border-[#E5ECF8] py-5">
+                <WetSuitTypeFilter
+                  selectedType={selectedProductType}
+                  onTypeChange={handleProductTypeChange}
+                  disabled={!canUseWetSuitTypeFilter}
+                  titleClassName="mb-1 text-sm font-extrabold text-[#00113A]"
+                  labelClassName="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold text-[#5E6675] transition-colors hover:bg-[#F7FAFF] hover:text-[#0037AD]"
+                />
+              </div>
+              <div className="border-t border-[#E5ECF8] py-5">
+                <h3 className="mb-3 text-sm font-extrabold text-[#00113A]">Material Thickness</h3>
+                <div className="flex flex-wrap gap-2">
+                  {thicknesses.map((thickness) => (
+                    <label
+                      key={thickness.id}
+                      className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-bold transition-colors ${
+                        selectedThicknessId === thickness.id
+                          ? "border-[#0037AD] bg-[#EAF1FF] text-[#0037AD]"
+                          : "border-[#D9E4F5] bg-white text-[#5E6675] hover:border-[#0037AD]"
+                      }`}
+                    >
+                      <input type="checkbox" checked={selectedThicknessId === thickness.id} onChange={() => handleThicknessChange(selectedThicknessId === thickness.id ? null : thickness.id)} className="sr-only" />
+                      <span>{thickness.value}</span>
+                    </label>
+                  ))}
                 </div>
-              )}
+              </div>
+              <div className="border-t border-[#E5ECF8] pt-5">
+                <h3 className="mb-3 text-sm font-extrabold text-[#00113A]">Fin Size</h3>
+                <div className="flex flex-wrap gap-2">
+                  {fins.map((fin) => (
+                    <label
+                      key={fin.id}
+                      className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-bold transition-colors ${
+                        selectedFinId === fin.id
+                          ? "border-[#0037AD] bg-[#EAF1FF] text-[#0037AD]"
+                          : "border-[#D9E4F5] bg-white text-[#5E6675] hover:border-[#0037AD]"
+                      }`}
+                    >
+                      <input type="checkbox" checked={selectedFinId === fin.id} onChange={() => handleFinChange(selectedFinId === fin.id ? null : fin.id)} className="sr-only" />
+                      <span>{fin.value}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid gap-3 border-t border-[#E5ECF8] pt-5">
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  disabled={activeFilterCount === 0}
+                  className="h-12 w-full rounded-lg border border-[#D9E4F5] bg-white px-5 text-sm font-bold text-[#0037AD] transition-colors hover:bg-[#F7FAFF] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Clear all filters
+                </button>
+                <button
+                  type="button"
+                  onClick={handleApplyFilters}
+                  className="h-12 w-full rounded-lg bg-[#0037AD] px-5 text-sm font-bold text-white transition-colors hover:bg-[#00267A]"
+                >
+                  Apply filters
+                </button>
+              </div>
             </div>
           </aside>
 
@@ -424,7 +538,7 @@ function ProductsPageContent() {
               className="mb-4 flex h-12 w-full items-center justify-center gap-2 rounded-lg border border-[#0037AD] bg-white px-5 text-sm font-bold text-[#0037AD] shadow-sm transition-colors hover:bg-[#EEF4FF] lg:hidden"
             >
               <FiFilter className="h-4 w-4" />
-              {isMobileFiltersOpen ? "Hide categories" : "View categories"}
+              Filters
               {activeFilterCount > 0 && (
                 <span className="rounded bg-[#0037AD] px-2 py-0.5 text-xs font-bold text-white">
                   {activeFilterCount}
@@ -433,35 +547,52 @@ function ProductsPageContent() {
             </button>
 
             {isMobileFiltersOpen && (
-              <motion.div
-                className="mb-6 rounded-[18px] border border-[#D9E4F5] bg-white p-4 shadow-[0_16px_45px_rgba(0,17,58,0.08)] lg:hidden"
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.3 }}
-              >
-                <div className="mb-6">
-                  <div className="mb-4 flex items-center justify-between gap-3">
-                    <h2 className="text-lg font-extrabold text-[#0037AD]">Categories</h2>
-                    {activeFilterCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={clearFilters}
-                        className="text-xs font-bold text-[#0037AD] underline-offset-4 hover:underline"
-                      >
-                        Reset
-                      </button>
-                    )}
+              <div className="fixed inset-0 z-[70] lg:hidden">
+                <motion.button
+                  type="button"
+                  aria-label="Close filters"
+                  onClick={() => setIsMobileFiltersOpen(false)}
+                  className="absolute inset-0 bg-[#00113A]/45 backdrop-blur-[2px]"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ duration: 0.2 }}
+                />
+                <motion.aside
+                  aria-label="Product filters"
+                  className="absolute inset-y-0 left-0 flex w-[min(88vw,380px)] flex-col bg-white shadow-[12px_0_40px_rgba(0,17,58,0.18)]"
+                  initial={{ x: "-100%" }}
+                  animate={{ x: 0 }}
+                  transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <div className="flex items-center justify-between border-b border-[#E5ECF8] px-5 py-4">
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#7A8494]">Refine results</p>
+                      <h2 className="mt-1 text-lg font-extrabold text-[#00113A]">Filters</h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsMobileFiltersOpen(false)}
+                      className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F7FAFF] text-[#0037AD] transition-colors hover:bg-[#EAF1FF]"
+                      aria-label="Close filters"
+                    >
+                      <FiX className="h-5 w-5" />
+                    </button>
                   </div>
+
+                  <div className="flex-1 overflow-y-auto px-5 pb-8">
+                <div className="mb-6">
+                  <div className="pt-5" />
+                  <h3 className="mb-3 text-sm font-extrabold text-[#00113A]">Category</h3>
 
                   {categoriesQuery.isLoading ? (
                     <ListSkeleton />
                   ) : (
-                    <div className="space-y-3">
+                    <div className="space-y-1.5">
                       <button
                         type="button"
                         onClick={handleAllCategoriesClick}
-                        className={`flex w-full items-center justify-between gap-3 text-left text-sm font-bold transition-colors ${
-                          !effectiveCategoryId ? "text-[#0037AD]" : "text-[#5E6675]"
+                        className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-bold transition-colors ${
+                          !effectiveCategoryId ? "bg-[#EAF1FF] text-[#0037AD]" : "text-[#5E6675]"
                         }`}
                       >
                         <span>All Products</span>
@@ -478,8 +609,8 @@ function ProductsPageContent() {
                             key={category.id}
                             type="button"
                             onClick={() => handleCategoryClick(category)}
-                            className={`flex w-full items-center justify-between gap-3 text-left text-sm font-semibold transition-colors ${
-                              isActive ? "text-[#0037AD]" : "text-[#5E6675]"
+                            className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-semibold transition-colors ${
+                              isActive ? "bg-[#EAF1FF] text-[#0037AD]" : "text-[#5E6675]"
                             }`}
                           >
                             <span className="min-w-0 break-words [overflow-wrap:anywhere]">{category.name}</span>
@@ -494,17 +625,22 @@ function ProductsPageContent() {
                 </div>
 
                 {(subCategoriesQuery.isLoading || activeSubCategories.length > 0) && (
-                  <div className="border-t border-[#D9E4F5] pb-6 pt-6">
-                    <h3 className="mb-4 text-lg font-extrabold text-[#0037AD]">Sub Categories</h3>
+                  <div className="border-t border-[#E5ECF8] py-5">
+                    <h3 className="mb-3 text-sm font-extrabold text-[#00113A]">Subcategories</h3>
                     {subCategoriesQuery.isLoading ? (
                       <ListSkeleton />
                     ) : (
-                      <div className="space-y-3">
+                      <div className="space-y-1">
                         {activeSubCategories.map((subCategory) => {
                           const isActive = selectedSubCategoryIds.includes(subCategory.id);
 
                           return (
-                            <label key={subCategory.id} className="flex cursor-pointer items-center gap-3 text-sm font-semibold text-[#5E6675]">
+                            <label
+                              key={subCategory.id}
+                              className={`flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold ${
+                                isActive ? "bg-[#EAF1FF] text-[#0037AD]" : "text-[#5E6675]"
+                              }`}
+                            >
                               <input
                                 type="checkbox"
                                 checked={isActive}
@@ -520,17 +656,71 @@ function ProductsPageContent() {
                 </div>
               )}
 
-                {canUseWetSuitTypeFilter && (
-                  <div className="border-t border-[#D9E4F5] pb-4 pt-6">
-                    <WetSuitTypeFilter
-                      selectedType={selectedProductType}
-                      onTypeChange={handleProductTypeChange}
-                      titleClassName="mb-4 text-lg font-extrabold text-[#0037AD]"
-                      labelClassName="flex cursor-pointer items-center gap-3 text-sm font-semibold text-[#5E6675]"
-                    />
+                <div className="border-t border-[#E5ECF8] py-5">
+                  <WetSuitTypeFilter
+                    selectedType={selectedProductType}
+                    onTypeChange={handleProductTypeChange}
+                    disabled={!canUseWetSuitTypeFilter}
+                    titleClassName="mb-1 text-sm font-extrabold text-[#00113A]"
+                    labelClassName="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold text-[#5E6675]"
+                  />
+                </div>
+                <div className="border-t border-[#E5ECF8] py-5">
+                  <h3 className="mb-3 text-sm font-extrabold text-[#00113A]">Material Thickness</h3>
+                  <div className="flex flex-wrap gap-2">
+                    {thicknesses.map((thickness) => (
+                      <label
+                        key={thickness.id}
+                        className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-bold ${
+                          selectedThicknessId === thickness.id
+                            ? "border-[#0037AD] bg-[#EAF1FF] text-[#0037AD]"
+                            : "border-[#D9E4F5] bg-white text-[#5E6675]"
+                        }`}
+                      >
+                        <input type="checkbox" checked={selectedThicknessId === thickness.id} onChange={() => handleThicknessChange(selectedThicknessId === thickness.id ? null : thickness.id)} className="sr-only" />
+                        <span>{thickness.value}</span>
+                      </label>
+                    ))}
                   </div>
-                )}
-              </motion.div>
+                </div>
+                <div className="border-t border-[#E5ECF8] pt-5">
+                  <h3 className="mb-3 text-sm font-extrabold text-[#00113A]">Fin Size</h3>
+                  <div className="flex flex-wrap gap-2">
+                    {fins.map((fin) => (
+                      <label
+                        key={fin.id}
+                        className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-bold ${
+                          selectedFinId === fin.id
+                            ? "border-[#0037AD] bg-[#EAF1FF] text-[#0037AD]"
+                            : "border-[#D9E4F5] bg-white text-[#5E6675]"
+                        }`}
+                      >
+                        <input type="checkbox" checked={selectedFinId === fin.id} onChange={() => handleFinChange(selectedFinId === fin.id ? null : fin.id)} className="sr-only" />
+                        <span>{fin.value}</span>
+                      </label>
+                    ))}
+                  </div>
+                  </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 border-t border-[#E5ECF8] bg-white px-5 py-4">
+                    <button
+                      type="button"
+                      onClick={clearFilters}
+                      disabled={activeFilterCount === 0}
+                      className="h-12 rounded-lg border border-[#D9E4F5] bg-white px-4 text-sm font-bold text-[#0037AD] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Clear all
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleApplyFilters}
+                      className="h-12 rounded-lg bg-[#0037AD] px-4 text-sm font-bold text-white"
+                    >
+                      Apply
+                    </button>
+                  </div>
+                </motion.aside>
+              </div>
             )}
 
             <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
@@ -560,16 +750,6 @@ function ProductsPageContent() {
                 )}
               </form>
 
-              <label className="flex items-center gap-3 text-sm font-semibold text-[#384152]">
-                <span className="whitespace-nowrap">Sort by:</span>
-                <select
-                  value={sortBy}
-                  onChange={(event) => setSortBy(event.target.value)}
-                  className="h-12 min-w-40 rounded-lg border border-[#B9C4D6] bg-white px-4 text-sm font-semibold text-[#00113A] outline-none focus:border-[#0037AD]"
-                >
-                  <option value="newest">Newest</option>
-                </select>
-              </label>
             </div>
 
             <div className="mb-6 flex flex-wrap items-center justify-between gap-4">

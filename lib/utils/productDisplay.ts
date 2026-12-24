@@ -1,11 +1,27 @@
 import { getApiAssetUrl } from '@/lib/config/api';
-import { Product } from '@/lib/models/product';
+import { Product, ProductColorImage } from '@/lib/models/product';
 
 export const fallbackProductImage = '/products/Dumm/iamge1.png';
 
+export function sortProductImages(images: ProductColorImage[] = []) {
+  return images
+    .map((image, index) => ({ image, index }))
+    .sort((first, second) => {
+      const firstOrder = Number.isFinite(Number(first.image.displayOrder))
+        ? Number(first.image.displayOrder)
+        : Number.MAX_SAFE_INTEGER;
+      const secondOrder = Number.isFinite(Number(second.image.displayOrder))
+        ? Number(second.image.displayOrder)
+        : Number.MAX_SAFE_INTEGER;
+      return firstOrder - secondOrder || first.index - second.index;
+    })
+    .map(({ image }) => image);
+}
+
 export function getProductImage(product: Product | null | undefined) {
-  const firstImage = product?.colors?.flatMap((color) => color.images ?? []).find(Boolean);
-  return getApiAssetUrl(firstImage) || fallbackProductImage;
+  const firstColorWithImages = product?.colors?.find((color) => color.images?.length);
+  const firstImage = firstColorWithImages ? sortProductImages(firstColorWithImages.images)[0] : undefined;
+  return getApiAssetUrl(firstImage?.imageUrl) || fallbackProductImage;
 }
 
 export function normalizeCatalogName(name: string | null | undefined) {

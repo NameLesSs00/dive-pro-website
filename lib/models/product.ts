@@ -19,23 +19,56 @@ export interface ProductColor {
   productId: number;
   colorName: string;
   hexCode: string;
-  images: string[];
+  images: ProductColorImage[];
+}
+
+export interface ProductColorImage {
+  id: number;
+  imageUrl: string;
+  displayOrder: number;
 }
 
 export interface CreateProductColorRequest {
   productId: number;
   colorName: string;
+  hexCode?: string;
   images: File[];
 }
 
 export interface UpdateProductColorRequest {
   colorName: string;
-  imageUrls: string[];
+  hexCode?: string;
+}
+
+export interface AddProductColorImagesRequest {
+  images: File[];
+}
+
+export interface ReorderProductColorImagesRequest {
+  imageOrders: Array<{
+    imageId: number;
+    displayOrder: number;
+  }>;
+}
+
+export interface CreateProductColorBulkItemRequest {
+  colorName: string;
+  hexCode: string;
+}
+
+export interface CreateProductColorBulkRequest {
+  productId: number;
+  colors: CreateProductColorBulkItemRequest[];
 }
 
 export interface ProductSize {
   sizeId: number;
   name: string;
+}
+
+export interface ProductLookup {
+  id: number;
+  value: string;
 }
 
 export interface Product {
@@ -50,6 +83,8 @@ export interface Product {
   materialName: string;
   type: ProductType;
   isFeatured: boolean;
+  thicknesses: ProductLookup[];
+  fins: ProductLookup[];
   sections: ProductSection[];
   colors: ProductColor[];
   sizes: ProductSize[];
@@ -70,6 +105,8 @@ export interface ProductListParams {
   color?: string | null;
   sizeId?: number | string | null;
   size?: string | null;
+  thicknessId?: number | string | null;
+  finId?: number | string | null;
   sectionName?: string | null;
   key?: string | null;
   value?: string | null;
@@ -96,6 +133,8 @@ export interface CreateProductRequest {
   materialId: number;
   type: ProductType;
   isFeatured: boolean;
+  thicknessIds: number[];
+  finIds: number[];
   sizes: number[];
   sections: ProductSectionInput[];
   highlights: string[];
